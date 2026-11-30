@@ -1,10 +1,13 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { labelPapel } from '../lib/permissions'
 import { supabase } from '../lib/supabaseClient'
+import { previewConvite, type ConvitePreview } from '../services/equipe.service'
 
-type AuthMode = 'login' | 'signup' | 'recovery'
+type AuthMode = 'login' | 'signup' | 'recovery' | 'invite'
 
 type AuthPagesProps = {
   supabaseEnabled: boolean
+  inviteToken?: string | null
 }
 
 type FormState = {
@@ -21,24 +24,76 @@ const INITIAL_STATE: FormState = {
   password: '',
 }
 
-export function AuthPages({ supabaseEnabled }: AuthPagesProps) {
-  const [mode, setMode] = useState<AuthMode>('login')
+export function AuthPages({ supabaseEnabled, inviteToken = null }: AuthPagesProps) {
+  const [mode, setMode] = useState<AuthMode>(inviteToken ? 'invite' : 'login')
   const [form, setForm] = useState<FormState>(INITIAL_STATE)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<string | null>(null)
+  const [invite, setInvite] = useState<ConvitePreview | null>(null)
+  const [inviteLoading, setInviteLoading] = useState(Boolean(inviteToken))
+
+  useEffect(() => {
+    if (!inviteToken || !supabaseEnabled) {
+      setInviteLoading(false)
+      return
+    }
+    let cancelled = false
+    setInviteLoading(true)
+    setError(null)
+    previewConvite(inviteToken)
+      .then((preview) => {
+        if (cancelled) return
+        if (!preview) {
+          setError('Convite não encontrado.')
+          setMode('login')
+          return
+        }
+        if (preview.status !== 'pending') {
+          setError(
+            preview.status === 'expired'
+              ? 'Este convite expirou. Peça um novo ao administrador.'
+              : 'Este convite não está mais disponível.',
+          )
+          setMode('login')
+          return
+        }
+        setInvite(preview)
+        setForm((prev) => ({
+          ...prev,
+          email: preview.email,
+          nome: preview.full_name ?? '',
+        }))
+        setMode('invite')
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        setError(err instanceof Error ? err.message : 'Erro ao carregar convite.')
+        setMode('login')
+      })
+      .finally(() => {
+        if (!cancelled) setInviteLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [inviteToken, supabaseEnabled])
 
   const pageTitle = useMemo(() => {
+    if (mode === 'invite') return 'Entrar na equipe'
     if (mode === 'signup') return 'Crie sua conta'
     if (mode === 'recovery') return 'Recupere sua senha'
     return 'Acesse sua conta'
   }, [mode])
 
   const pageHint = useMemo(() => {
+    if (mode === 'invite' && invite) {
+      return `Você foi convidado para ${invite.company_name} como ${labelPapel(invite.role)}.`
+    }
     if (mode === 'signup') return 'Comece agora e conecte sua equipe em minutos.'
     if (mode === 'recovery') return 'Enviaremos um link seguro para redefinição.'
     return 'Entre para continuar a operação da sua bicicletaria.'
-  }, [mode])
+  }, [mode, invite])
 
   function resetFeedback() {
     setError(null)
@@ -46,6 +101,7 @@ export function AuthPages({ supabaseEnabled }: AuthPagesProps) {
   }
 
   function switchMode(nextMode: AuthMode) {
+    if (nextMode === 'invite') return
     setMode(nextMode)
     resetFeedback()
   }
@@ -107,6 +163,46 @@ export function AuthPages({ supabaseEnabled }: AuthPagesProps) {
     }
   }
 
+  async function handleInviteSignup(e: React.FormEvent) {
+    e.preventDefault()
+    if (!inviteToken || !invite) return
+    resetFeedback()
+    setLoading(true)
+    try {
+      const { error: signUpError } = await supabase.auth.signUp({
+        email: invite.email,
+        password: form.password,
+        options: {
+          data: {
+            nome: form.nome.trim() || invite.full_name || '',
+            full_name: form.nome.trim() || invite.full_name || '',
+            invite_token: inviteToken,
+          },
+        },
+      })
+      if (signUpError) throw signUpError
+
+      setSuccess(
+        'Conta criada e vinculada à empresa. Se pedir confirmação de e-mail, confirme e faça login.',
+      )
+      setMode('login')
+      setForm((prev) => ({ ...prev, email: invite.email, password: '' }))
+    } catch (err: unknown) {
+      const rawMessage = err instanceof Error ? err.message : 'Não foi possível aceitar o convite.'
+      const normalized = rawMessage.toLowerCase()
+      const message = normalized.includes('already registered') || normalized.includes('already been registered')
+        ? 'Este e-mail já possui conta. Faça login para entrar na equipe.'
+        : rawMessage
+      setError(message)
+      if (normalized.includes('already registered') || normalized.includes('already been registered')) {
+        setMode('login')
+        setForm((prev) => ({ ...prev, email: invite.email, password: '' }))
+      }
+    } finally {
+      setLoading(false)
+    }
+  }
+
   async function handleRecovery(e: React.FormEvent) {
     e.preventDefault()
     resetFeedback()
@@ -158,6 +254,11 @@ export function AuthPages({ supabaseEnabled }: AuthPagesProps) {
               Configure `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` para habilitar autenticação.
             </p>
           )}
+          {inviteLoading && (
+            <p className="cp-auth__alert" role="status">
+              Carregando convite…
+            </p>
+          )}
           {error && (
             <p className="cp-auth__alert cp-auth__alert--error" role="alert">
               {error}
@@ -206,6 +307,63 @@ export function AuthPages({ supabaseEnabled }: AuthPagesProps) {
                 Novo por aqui?{' '}
                 <button type="button" className="cp-auth__link" onClick={() => switchMode('signup')}>
                   Criar conta
+                </button>
+              </p>
+            </form>
+          )}
+
+          {mode === 'invite' && invite && !inviteLoading && (
+            <form className="cp-auth__form" onSubmit={handleInviteSignup} noValidate>
+              <div className="cp-auth__invite-meta">
+                <span className="mais-badge">{invite.company_name}</span>
+                <span className="cp-auth__invite-role">{labelPapel(invite.role)}</span>
+              </div>
+
+              <label className="cp-auth__field">
+                <span>Nome</span>
+                <input
+                  type="text"
+                  value={form.nome}
+                  onChange={(e) => updateField('nome', e.target.value)}
+                  placeholder="Seu nome"
+                  autoComplete="name"
+                  required
+                />
+              </label>
+
+              <label className="cp-auth__field">
+                <span>E-mail</span>
+                <input type="email" value={invite.email} readOnly autoComplete="email" />
+              </label>
+
+              <label className="cp-auth__field">
+                <span>Criar senha</span>
+                <input
+                  type="password"
+                  value={form.password}
+                  onChange={(e) => updateField('password', e.target.value)}
+                  placeholder="Mínimo de 6 caracteres"
+                  autoComplete="new-password"
+                  minLength={6}
+                  required
+                />
+              </label>
+
+              <button className="cp-auth__submit" type="submit" disabled={loading || !supabaseEnabled}>
+                {loading ? 'Entrando na equipe...' : 'Aceitar e criar acesso'}
+              </button>
+
+              <p className="cp-auth__switch">
+                Já tem conta com este e-mail?{' '}
+                <button
+                  type="button"
+                  className="cp-auth__link"
+                  onClick={() => {
+                    setMode('login')
+                    setForm((prev) => ({ ...prev, email: invite.email, password: '' }))
+                  }}
+                >
+                  Fazer login
                 </button>
               </p>
             </form>

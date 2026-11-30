@@ -24,6 +24,13 @@ import { contarPedidosAguardandoAviso } from './services/pedidos-pecas.service'
 import { contarPosVendaLembretesPendentes } from './services/pos-venda-lembretes.service'
 import { AuthPages } from './pages/AuthPages'
 import { isSupabaseConfigured, supabase } from './lib/supabaseClient'
+import {
+  allowedNavKeys,
+  canAccessNav,
+  canCreateStore,
+  firstAllowedNav,
+} from './lib/permissions'
+import { aceitarConvite } from './services/equipe.service'
 
 function hasSessionChanged(previous: Session | null, next: Session | null): boolean {
   if (!previous && !next) return false
@@ -48,10 +55,17 @@ function tokenManualPublico() {
   return new URLSearchParams(window.location.search).get('manual')
 }
 
+function tokenConviteEquipe() {
+  if (typeof window === 'undefined') return null
+  return new URLSearchParams(window.location.search).get('convite')
+}
+
 export default function App() {
   const [publicOrcamentoToken] = useState(() => tokenOrcamentoPublico())
   const [publicManualToken] = useState(() => tokenManualPublico())
+  const [inviteToken] = useState(() => tokenConviteEquipe())
   const [activeNav, setActiveNav] = useState<NavKey>('inicio')
+  const [inviteAcceptMsg, setInviteAcceptMsg] = useState<string | null>(null)
   const [session, setSession] = useState<Session | null>(null)
   const [checkingSession, setCheckingSession] = useState(true)
   const [tenantLoading, setTenantLoading] = useState(false)
@@ -141,6 +155,23 @@ export default function App() {
           companyName: data.companies?.name ?? 'Empresa',
           companyPlan: data.companies?.plan ?? 'starter',
         }
+      }
+
+      // Membership inativa: bloqueia acesso (não cair no fallback de perfil).
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const { data: inactiveMembership, error: inactiveError } = await (supabase as any)
+        .from('company_memberships')
+        .select('id')
+        .eq('user_id', sessionUserId)
+        .eq('is_active', false)
+        .limit(1)
+        .maybeSingle()
+
+      if (inactiveError) {
+        throw new Error(inactiveError.message ?? 'Erro ao verificar vínculo da empresa.')
+      }
+      if (inactiveMembership) {
+        throw new Error('Seu acesso a esta empresa foi desativado. Fale com o administrador.')
       }
 
       // Fallback para usuários antigos que possuem company_id em user_profiles
@@ -240,6 +271,42 @@ export default function App() {
     }
     void carregarLojas()
   }, [tenant?.companyId, carregarLojas])
+
+  useEffect(() => {
+    if (!tenant?.role) return
+    if (!canAccessNav(tenant.role, activeNav)) {
+      setActiveNav(firstAllowedNav(tenant.role))
+    }
+  }, [tenant?.role, activeNav])
+
+  useEffect(() => {
+    if (!sessionUserId || !inviteToken || !tenant) return
+    let cancelled = false
+    setInviteAcceptMsg(null)
+    aceitarConvite(inviteToken)
+      .then(() => {
+        if (cancelled) return
+        setInviteAcceptMsg('Convite aceito. Você já faz parte da equipe.')
+        const url = new URL(window.location.href)
+        url.searchParams.delete('convite')
+        window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return
+        const msg = err instanceof Error ? err.message : 'Não foi possível aceitar o convite.'
+        // Já vinculado ou convite consumido no signup: limpa a URL em silêncio.
+        if (/já|disponível|expir|outro e-mail/i.test(msg)) {
+          const url = new URL(window.location.href)
+          url.searchParams.delete('convite')
+          window.history.replaceState({}, '', url.pathname + url.search + url.hash)
+          return
+        }
+        setInviteAcceptMsg(msg)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [sessionUserId, inviteToken, tenant])
 
   async function handleCriarLoja(payload: { name: string; address: string }) {
     if (!tenant?.companyId) throw new Error('Empresa não carregada.')
@@ -367,7 +434,7 @@ export default function App() {
   }
 
   if (!session) {
-    return <AuthPages supabaseEnabled={isSupabaseConfigured} />
+    return <AuthPages supabaseEnabled={isSupabaseConfigured} inviteToken={inviteToken} />
   }
 
   if (tenantLoading) {
@@ -402,10 +469,14 @@ export default function App() {
     )
   }
 
+  const navPermitidos = allowedNavKeys(tenant.role)
+
   return (
     <AppShell
       activeNav={activeNav}
       onNavigate={setActiveNav}
+      allowedNavKeys={navPermitidos}
+      canCreateStore={canCreateStore(tenant.role)}
       navBadges={{
         ...(orcAprovacoesPendentes > 0 ? { orcamentos: orcAprovacoesPendentes } : {}),
         ...(contasPagarVencemHoje > 0 ? { financeiro: contasPagarVencemHoje } : {}),
@@ -424,22 +495,31 @@ export default function App() {
       onNovaLojaClick={() => setModalNovaLojaOpen(true)}
       onNotificacoesClick={() => setActiveNav('inicio')}
     >
+      {inviteAcceptMsg && (
+        <div className="cp-invite-banner" role="status">
+          {inviteAcceptMsg}
+          <button type="button" className="cp-auth__link" onClick={() => setInviteAcceptMsg(null)}>
+            Fechar
+          </button>
+        </div>
+      )}
       <NovaLojaModal
         open={modalNovaLojaOpen}
         onClose={() => setModalNovaLojaOpen(false)}
         onSubmit={handleCriarLoja}
       />
-      {activeNav === 'inicio' && (
+      {activeNav === 'inicio' && canAccessNav(tenant.role, 'inicio') && (
         <DashboardHome
           activeNav={activeNav}
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
+          role={tenant.role}
           onNavigate={setActiveNav}
           lembretesPosVendaPendentes={lembretesPosVendaPendentes}
           onAgendaBadgeChange={() => void recarregarAgendaHoje()}
         />
       )}
-      {activeNav === 'clientes' && (
+      {activeNav === 'clientes' && canAccessNav(tenant.role, 'clientes') && (
         <ClientesPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
@@ -447,14 +527,14 @@ export default function App() {
           onBadgeChange={() => void recarregarLembretesPosVenda()}
         />
       )}
-      {activeNav === 'fornecedores' && (
+      {activeNav === 'fornecedores' && canAccessNav(tenant.role, 'fornecedores') && (
         <FornecedoresPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'oficina' && (
+      {activeNav === 'oficina' && canAccessNav(tenant.role, 'oficina') && (
         <OficinaPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -462,7 +542,7 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'pdv' && (
+      {activeNav === 'pdv' && canAccessNav(tenant.role, 'pdv') && (
         <PdvPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -470,7 +550,7 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'orcamentos' && (
+      {activeNav === 'orcamentos' && canAccessNav(tenant.role, 'orcamentos') && (
         <OrcamentosPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -480,7 +560,7 @@ export default function App() {
           onAprovacoesPendentesChange={() => void recarregarAprovacoesPendentes()}
         />
       )}
-      {activeNav === 'financeiro' && (
+      {activeNav === 'financeiro' && canAccessNav(tenant.role, 'financeiro') && (
         <FinanceiroPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -490,14 +570,15 @@ export default function App() {
           onNavigateRelatorios={() => setActiveNav('relatorios')}
         />
       )}
-      {activeNav === 'lancamentos' && (
+      {activeNav === 'lancamentos' && canAccessNav(tenant.role, 'lancamentos') && (
         <LancamentosPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
           activeStoreId={activeStoreId}
+          role={tenant.role}
         />
       )}
-      {activeNav === 'estoque' && (
+      {activeNav === 'estoque' && canAccessNav(tenant.role, 'estoque') && (
         <EstoquePage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
@@ -505,14 +586,14 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'pedidos' && (
+      {activeNav === 'pedidos' && canAccessNav(tenant.role, 'pedidos') && (
         <PedidosPecasPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           onBadgeChange={() => void recarregarPedidosAguardandoAviso()}
         />
       )}
-      {activeNav === 'relatorios' && (
+      {activeNav === 'relatorios' && canAccessNav(tenant.role, 'relatorios') && (
         <RelatoriosPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -520,12 +601,13 @@ export default function App() {
           onNavigateFinanceiro={() => setActiveNav('financeiro')}
         />
       )}
-      {activeNav === 'mais' && (
+      {activeNav === 'mais' && canAccessNav(tenant.role, 'mais') && (
         <MaisPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
           plan={tenant.companyPlan}
           role={tenant.role}
+          currentUserId={session.user.id}
           onNavigateFornecedores={() => setActiveNav('fornecedores')}
           onCompanyUpdated={(name) =>
             setTenant((prev) => (prev ? { ...prev, companyName: name } : prev))

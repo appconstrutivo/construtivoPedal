@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { imprimirReciboVenda } from '../components/VendaReciboPrint'
+import { canCancelVenda } from '../lib/permissions'
 import {
   ajustarDataVenda,
   cancelarVenda,
@@ -18,6 +19,7 @@ type LancamentosPageProps = {
   companyId: string
   companyName: string
   activeStoreId: string
+  role?: string
 }
 
 type FiltroStatus = 'todas' | VendaStatus
@@ -47,7 +49,8 @@ function toDatetimeLocalValue(iso: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function LancamentosPage({ companyId, companyName, activeStoreId }: LancamentosPageProps) {
+export function LancamentosPage({ companyId, companyName, activeStoreId, role }: LancamentosPageProps) {
+  const podeCancelar = canCancelVenda(role)
   const semLoja = !activeStoreId
 
   const [vendas, setVendas] = useState<VendaLancamentoLista[]>([])
@@ -163,7 +166,7 @@ export function LancamentosPage({ companyId, companyName, activeStoreId }: Lanca
   }
 
   async function handleCancelar(v: VendaLancamentoLista) {
-    if (semLoja || v.status !== 'finalizada') return
+    if (semLoja || v.status !== 'finalizada' || !podeCancelar) return
     const deOs = vendaOriginadaDeOs(v)
     const ok = window.confirm(
       deOs
@@ -296,21 +299,23 @@ export function LancamentosPage({ companyId, companyName, activeStoreId }: Lanca
                     >
                       {busy ? '…' : '2ª via'}
                     </button>
-                    <button
-                      type="button"
-                      className="lc-btn lc-btn--danger"
-                      disabled={semLoja || busy || !finalizada}
-                      title={
-                        finalizada
-                          ? vendaOriginadaDeOs(v)
-                            ? 'Cancelar recebimento da OS e reverter faturamento'
-                            : 'Cancelar venda e estornar estoque'
-                          : 'Venda já cancelada'
-                      }
-                      onClick={() => void handleCancelar(v)}
-                    >
-                      Cancelar
-                    </button>
+                    {podeCancelar && (
+                      <button
+                        type="button"
+                        className="lc-btn lc-btn--danger"
+                        disabled={semLoja || busy || !finalizada}
+                        title={
+                          finalizada
+                            ? vendaOriginadaDeOs(v)
+                              ? 'Cancelar recebimento da OS e reverter faturamento'
+                              : 'Cancelar venda e estornar estoque'
+                            : 'Venda já cancelada'
+                        }
+                        onClick={() => void handleCancelar(v)}
+                      >
+                        Cancelar
+                      </button>
+                    )}
                   </div>
                 </li>
               )

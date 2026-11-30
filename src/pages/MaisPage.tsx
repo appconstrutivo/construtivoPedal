@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
+import { EquipePanel } from '../components/equipe/EquipePanel'
+import { canAccessNav, canEditEmpresa, labelPapel } from '../lib/permissions'
 import {
   atualizarEmpresa,
   formatarCnpj,
@@ -11,6 +13,7 @@ type MaisPageProps = {
   companyName: string
   plan: string
   role: string
+  currentUserId: string
   onCompanyUpdated?: (name: string) => void
   onNavigateFornecedores?: () => void
 }
@@ -25,24 +28,16 @@ function labelPlano(plan: string) {
   return map[plan] ?? plan
 }
 
-function labelPapel(role: string) {
-  const map: Record<string, string> = {
-    owner: 'Proprietário',
-    manager: 'Gerente',
-    seller: 'Vendedor',
-    mechanic: 'Mecânico',
-  }
-  return map[role] ?? role
-}
-
 export function MaisPage({
   companyId,
   companyName,
   plan,
   role,
+  currentUserId,
   onCompanyUpdated,
   onNavigateFornecedores,
 }: MaisPageProps) {
+  const podeEditarEmpresa = canEditEmpresa(role)
   const [empresa, setEmpresa] = useState<EmpresaRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -88,6 +83,7 @@ export function MaisPage({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    if (!podeEditarEmpresa) return
     setSalvando(true)
     setErro(null)
     setSucesso(null)
@@ -116,8 +112,10 @@ export function MaisPage({
     <div className="cp-page mais-page">
       <header className="cp-dash-head cp-dash-head--simple">
         <h1 className="cp-dash-head__title">Mais</h1>
-        <p className="cp-dash-head__tag">Dados da empresa, plano e preferências.</p>
+        <p className="cp-dash-head__tag">Empresa, equipe e preferências.</p>
       </header>
+
+      <EquipePanel companyId={companyId} currentUserId={currentUserId} currentRole={role} />
 
       <div className="mais-grid">
         <section className="cp-panel mais-panel" aria-labelledby="mais-empresa-title">
@@ -135,95 +133,114 @@ export function MaisPage({
             </p>
           ) : (
             <form className="st-form mais-form" onSubmit={handleSubmit} noValidate>
-              <div className="st-form-grid">
-                <label className="st-field">
-                  <span>Nome fantasia *</span>
-                  <input
-                    className="st-input"
-                    value={nome}
-                    onChange={(e) => setNome(e.target.value)}
-                    placeholder="Ex.: Bike Center"
-                    required
-                    autoComplete="organization"
-                  />
-                </label>
-                <label className="st-field">
-                  <span>Razão social</span>
-                  <input
-                    className="st-input"
-                    value={razaoSocial}
-                    onChange={(e) => setRazaoSocial(e.target.value)}
-                    placeholder="Razão social no CNPJ"
-                  />
-                </label>
-                <label className="st-field">
-                  <span>CNPJ</span>
-                  <input
-                    className="st-input"
-                    value={cnpj}
-                    onChange={(e) => setCnpj(formatarCnpj(e.target.value))}
-                    placeholder="00.000.000/0000-00"
-                    inputMode="numeric"
-                  />
-                </label>
-                <label className="st-field">
-                  <span>E-mail comercial</span>
-                  <input
-                    className="st-input"
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="contato@suaempresa.com.br"
-                    autoComplete="email"
-                  />
-                </label>
-                <label className="st-field">
-                  <span>Telefone</span>
-                  <input
-                    className="st-input"
-                    type="tel"
-                    value={telefone}
-                    onChange={(e) => setTelefone(e.target.value)}
-                    placeholder="(00) 00000-0000"
-                    autoComplete="tel"
-                  />
-                </label>
-                <label className="st-field st-field--full">
-                  <span>Endereço (sede / matriz)</span>
-                  <input
-                    className="st-input"
-                    value={endereco}
-                    onChange={(e) => setEndereco(e.target.value)}
-                    placeholder="Rua, número, bairro, cidade"
-                    autoComplete="street-address"
-                  />
-                </label>
-                <label className="st-field st-field--full">
-                  <span>URL do logo</span>
-                  <input
-                    className="st-input"
-                    type="url"
-                    value={logoUrl}
-                    onChange={(e) => setLogoUrl(e.target.value)}
-                    placeholder="https://… (upload em breve)"
-                  />
-                  <span className="st-field__hint">
-                    Link público da imagem. Upload direto no sistema será adicionado depois.
-                  </span>
-                </label>
-              </div>
+              <fieldset className="mais-fieldset" disabled={!podeEditarEmpresa}>
+                <div className="st-form-grid">
+                  <label className="st-field">
+                    <span>Nome fantasia *</span>
+                    <input
+                      className="st-input"
+                      value={nome}
+                      onChange={(e) => setNome(e.target.value)}
+                      placeholder="Ex.: Bike Center"
+                      required
+                      autoComplete="organization"
+                    />
+                  </label>
+                  <label className="st-field">
+                    <span>Razão social</span>
+                    <input
+                      className="st-input"
+                      value={razaoSocial}
+                      onChange={(e) => setRazaoSocial(e.target.value)}
+                      placeholder="Razão social no CNPJ"
+                    />
+                  </label>
+                  <label className="st-field">
+                    <span>CNPJ</span>
+                    <input
+                      className="st-input"
+                      value={cnpj}
+                      onChange={(e) => setCnpj(formatarCnpj(e.target.value))}
+                      placeholder="00.000.000/0000-00"
+                      inputMode="numeric"
+                    />
+                  </label>
+                  <label className="st-field">
+                    <span>E-mail comercial</span>
+                    <input
+                      className="st-input"
+                      type="email"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      placeholder="contato@suaempresa.com.br"
+                      autoComplete="email"
+                    />
+                  </label>
+                  <label className="st-field">
+                    <span>Telefone</span>
+                    <input
+                      className="st-input"
+                      type="tel"
+                      value={telefone}
+                      onChange={(e) => setTelefone(e.target.value)}
+                      placeholder="(00) 00000-0000"
+                      autoComplete="tel"
+                    />
+                  </label>
+                  <label className="st-field st-field--full">
+                    <span>Endereço (sede / matriz)</span>
+                    <input
+                      className="st-input"
+                      value={endereco}
+                      onChange={(e) => setEndereco(e.target.value)}
+                      placeholder="Rua, número, bairro, cidade"
+                      autoComplete="street-address"
+                    />
+                  </label>
+                  <label className="st-field st-field--full">
+                    <span>URL do logo</span>
+                    <input
+                      className="st-input"
+                      type="url"
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      placeholder="https://… (upload em breve)"
+                    />
+                    <span className="st-field__hint">
+                      Link público da imagem. Upload direto no sistema será adicionado depois.
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
+
+              {!podeEditarEmpresa && (
+                <p className="cp-panel__hint">
+                  Somente proprietário ou administrador pode editar os dados da empresa.
+                </p>
+              )}
 
               {erro && <p className="st-form-error">{erro}</p>}
-              {sucesso && <p className="mais-success" role="status">{sucesso}</p>}
+              {sucesso && (
+                <p className="mais-success" role="status">
+                  {sucesso}
+                </p>
+              )}
 
-              <div className="st-form-actions">
-                <button type="button" className="cp-btn cp-btn--ghost" onClick={() => void carregar()} disabled={salvando}>
-                  Descartar alterações
-                </button>
-                <button type="submit" className="cp-btn cp-btn--primary" disabled={salvando}>
-                  {salvando ? 'Salvando…' : 'Salvar empresa'}
-                </button>
-              </div>
+              {podeEditarEmpresa && (
+                <div className="st-form-actions">
+                  <button
+                    type="button"
+                    className="cp-btn cp-btn--ghost"
+                    onClick={() => void carregar()}
+                    disabled={salvando}
+                  >
+                    Descartar alterações
+                  </button>
+                  <button type="submit" className="cp-btn cp-btn--primary" disabled={salvando}>
+                    {salvando ? 'Salvando…' : 'Salvar empresa'}
+                  </button>
+                </div>
+              )}
             </form>
           )}
         </section>
@@ -247,29 +264,35 @@ export function MaisPage({
             </dl>
           </section>
 
-          <section className="cp-panel cp-panel--muted mais-panel" aria-labelledby="mais-cadastros-title">
-            <h2 id="mais-cadastros-title" className="mais-panel__title">
-              Cadastros
-            </h2>
-            <p className="cp-panel__hint">
-              Fornecedores e credores usados em contas a pagar, estoque e compras.
-            </p>
-            {onNavigateFornecedores ? (
-              <button type="button" className="cp-btn cp-btn--ghost mais-cadastro-btn" onClick={onNavigateFornecedores}>
-                Gerenciar fornecedores
-              </button>
-            ) : null}
-          </section>
+          {canAccessNav(role, 'fornecedores') && (
+            <section className="cp-panel cp-panel--muted mais-panel" aria-labelledby="mais-cadastros-title">
+              <h2 id="mais-cadastros-title" className="mais-panel__title">
+                Cadastros
+              </h2>
+              <p className="cp-panel__hint">
+                Fornecedores e credores usados em contas a pagar, estoque e compras.
+              </p>
+              {onNavigateFornecedores ? (
+                <button
+                  type="button"
+                  className="cp-btn cp-btn--ghost mais-cadastro-btn"
+                  onClick={onNavigateFornecedores}
+                >
+                  Gerenciar fornecedores
+                </button>
+              ) : null}
+            </section>
+          )}
 
           <section className="cp-panel cp-panel--muted mais-panel" aria-labelledby="mais-breve-title">
             <h2 id="mais-breve-title" className="mais-panel__title">
               Em breve
             </h2>
             <ul className="mais-list">
-              <li>Gestão de equipe e convites</li>
               <li>Upload de logo e cores da marca</li>
               <li>Dados fiscais (NF-e, regime tributário)</li>
               <li>Mensagens automáticas da oficina</li>
+              <li>Permissões por loja e perfis customizados</li>
             </ul>
             <p className="cp-panel__hint">
               Para cadastrar filiais, use o seletor <strong>Loja</strong> no topo da tela.

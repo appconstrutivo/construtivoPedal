@@ -244,6 +244,10 @@ type AppShellProps = {
   storesLoading?: boolean
   onNovaLojaClick?: () => void
   onNotificacoesClick?: () => void
+  /** Se informado, só exibe estes itens no menu. */
+  allowedNavKeys?: readonly NavKey[]
+  /** Esconde o botão Nova loja (ex.: papel sem permissão). */
+  canCreateStore?: boolean
 }
 
 export function AppShell({
@@ -261,6 +265,8 @@ export function AppShell({
   storesLoading = false,
   onNovaLojaClick,
   onNotificacoesClick,
+  allowedNavKeys,
+  canCreateStore = true,
 }: AppShellProps) {
   const [activeNavInternal, setActiveNavInternal] = useState<NavKey>('inicio')
   const [accountMenuOpen, setAccountMenuOpen] = useState(false)
@@ -268,6 +274,9 @@ export function AppShell({
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const accountMenuRef = useRef<HTMLDivElement | null>(null)
   const activeNav = activeNavControlled ?? activeNavInternal
+  const navItems = allowedNavKeys
+    ? NAV_ITEMS.filter((item) => allowedNavKeys.includes(item.key))
+    : NAV_ITEMS
 
   const setNav = useCallback(
     (key: NavKey) => {
@@ -384,7 +393,7 @@ export function AppShell({
                   </option>
                 ))}
               </select>
-              {onNovaLojaClick && (
+              {onNovaLojaClick && canCreateStore && (
                 <button
                   type="button"
                   className="cp-header__store-add"
@@ -451,7 +460,7 @@ export function AppShell({
       <div className="cp-body">
         <aside className="cp-sidebar" aria-label="Navegação principal">
           <nav className="cp-sidebar__nav">
-            {NAV_ITEMS.map((item) => {
+            {navItems.map((item) => {
               const badge = navBadges?.[item.key] ?? 0
               return (
                 <button
@@ -482,7 +491,7 @@ export function AppShell({
       </div>
 
       <nav className="cp-bottomnav" aria-label="Navegação rápida">
-        {NAV_ITEMS.map((item) => {
+        {navItems.map((item) => {
           const badge = navBadges?.[item.key] ?? 0
           return (
             <button

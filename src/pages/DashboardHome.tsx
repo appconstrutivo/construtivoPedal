@@ -1,6 +1,7 @@
 import { useEffect, useState, useId } from 'react'
 import type { NavKey } from '../layout/AppShell'
 import { AgendaPanel } from '../components/AgendaPanel'
+import { canAccessNav } from '../lib/permissions'
 import { listarOrdensServico, contarOsAbertas } from '../services/oficina.service'
 import { obterResumoEstoqueLoja } from '../services/estoque.service'
 import { listarVendasRecentes, obterResumoVendasHoje } from '../services/pdv.service'
@@ -10,6 +11,7 @@ type DashboardHomeProps = {
   activeNav: NavKey
   companyId: string
   activeStoreId: string
+  role?: string
   onNavigate: (nav: NavKey) => void
   lembretesPosVendaPendentes?: number
   onAgendaBadgeChange?: () => void
@@ -138,10 +140,12 @@ export function DashboardHome({
   activeNav,
   companyId,
   activeStoreId,
+  role,
   onNavigate,
   lembretesPosVendaPendentes = 0,
   onAgendaBadgeChange,
 }: DashboardHomeProps) {
+  const pode = (nav: NavKey) => canAccessNav(role, nav)
   const [osAbertasCount, setOsAbertasCount] = useState<number | null>(null)
   const [ultimasOs, setUltimasOs] = useState<Array<{ id: string; numero: number; clienteNome: string }>>([])
   const [estoqueCritico, setEstoqueCritico] = useState<number | null>(null)
@@ -237,34 +241,45 @@ export function DashboardHome({
     <div className="cp-page cp-page--dash">
       <section className="cp-dash-block" aria-label="Atalhos">
         <div className="cp-act-grid">
-          <button
-            type="button"
-            className="cp-act cp-act--workshop"
-            aria-label="Abrir nova ordem de serviço na oficina"
-            onClick={() => onNavigate('oficina')}
-          >
-            <span className="cp-act__glyph" aria-hidden>
-              <IconWorkshop />
-            </span>
-            <span className="cp-act__title">Nova OS</span>
-          </button>
-          <button
-            type="button"
-            className="cp-act cp-act--sale"
-            aria-label="Abrir ponto de venda no balcão"
-            onClick={() => onNavigate('pdv')}
-          >
-            <span className="cp-act__glyph" aria-hidden>
-              <IconPOS />
-            </span>
-            <span className="cp-act__title">PDV</span>
-          </button>
-          <button type="button" className="cp-act cp-act--people" aria-label="Buscar cliente ou bicicleta">
-            <span className="cp-act__glyph" aria-hidden>
-              <IconSearchUser />
-            </span>
-            <span className="cp-act__title">Buscar</span>
-          </button>
+          {pode('oficina') && (
+            <button
+              type="button"
+              className="cp-act cp-act--workshop"
+              aria-label="Abrir nova ordem de serviço na oficina"
+              onClick={() => onNavigate('oficina')}
+            >
+              <span className="cp-act__glyph" aria-hidden>
+                <IconWorkshop />
+              </span>
+              <span className="cp-act__title">Nova OS</span>
+            </button>
+          )}
+          {pode('pdv') && (
+            <button
+              type="button"
+              className="cp-act cp-act--sale"
+              aria-label="Abrir ponto de venda no balcão"
+              onClick={() => onNavigate('pdv')}
+            >
+              <span className="cp-act__glyph" aria-hidden>
+                <IconPOS />
+              </span>
+              <span className="cp-act__title">PDV</span>
+            </button>
+          )}
+          {pode('clientes') && (
+            <button
+              type="button"
+              className="cp-act cp-act--people"
+              aria-label="Buscar cliente ou bicicleta"
+              onClick={() => onNavigate('clientes')}
+            >
+              <span className="cp-act__glyph" aria-hidden>
+                <IconSearchUser />
+              </span>
+              <span className="cp-act__title">Buscar</span>
+            </button>
+          )}
         </div>
       </section>
 
@@ -274,106 +289,118 @@ export function DashboardHome({
           Hoje
         </div>
         <ul className="cp-kpi-grid">
-          <li
-            className="cp-kpi cp-kpi--workshop cp-kpi--clickable"
-            title="Ordens aguardando ou em execução"
-            onClick={() => onNavigate('oficina')}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('oficina')}
-            role="button"
-            tabIndex={0}
-          >
-            <span className="cp-kpi__icon" aria-hidden>
-              <IconClipboard />
-            </span>
-            <div className="cp-kpi__body">
-              <span className="cp-kpi__label">OS abertas</span>
-              <span className="cp-kpi__value">
-                {semLoja ? '—' : osAbertasCount === null ? '—' : String(osAbertasCount)}
+          {pode('oficina') && (
+            <li
+              className="cp-kpi cp-kpi--workshop cp-kpi--clickable"
+              title="Ordens aguardando ou em execução"
+              onClick={() => onNavigate('oficina')}
+              onKeyDown={(e) => e.key === 'Enter' && onNavigate('oficina')}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="cp-kpi__icon" aria-hidden>
+                <IconClipboard />
               </span>
-            </div>
-          </li>
-          <li
-            className="cp-kpi cp-kpi--schedule cp-kpi--clickable"
-            title="Contatos pós-venda de bike pendentes"
-            onClick={() => onNavigate('clientes')}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('clientes')}
-            role="button"
-            tabIndex={0}
-          >
-            <span className="cp-kpi__icon" aria-hidden>
-              <IconCalendar />
-            </span>
-            <div className="cp-kpi__body">
-              <span className="cp-kpi__label">Pós-venda</span>
-              <span className="cp-kpi__value">
-                {semLoja ? '—' : String(lembretesPosVendaPendentes)}
+              <div className="cp-kpi__body">
+                <span className="cp-kpi__label">OS abertas</span>
+                <span className="cp-kpi__value">
+                  {semLoja ? '—' : osAbertasCount === null ? '—' : String(osAbertasCount)}
+                </span>
+              </div>
+            </li>
+          )}
+          {pode('clientes') && (
+            <li
+              className="cp-kpi cp-kpi--schedule cp-kpi--clickable"
+              title="Contatos pós-venda de bike pendentes"
+              onClick={() => onNavigate('clientes')}
+              onKeyDown={(e) => e.key === 'Enter' && onNavigate('clientes')}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="cp-kpi__icon" aria-hidden>
+                <IconCalendar />
               </span>
-            </div>
-          </li>
-          <li
-            className="cp-kpi cp-kpi--sale cp-kpi--clickable"
-            title="Faturamento registrado no PDV hoje"
-            onClick={() => onNavigate('relatorios')}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('relatorios')}
-            role="button"
-            tabIndex={0}
-          >
-            <span className="cp-kpi__icon" aria-hidden>
-              <IconTrend />
-            </span>
-            <div className="cp-kpi__body">
-              <span className="cp-kpi__label">Vendas hoje</span>
-              <span className="cp-kpi__value">
-                {semLoja
-                  ? '—'
-                  : vendasHoje === null
+              <div className="cp-kpi__body">
+                <span className="cp-kpi__label">Pós-venda</span>
+                <span className="cp-kpi__value">
+                  {semLoja ? '—' : String(lembretesPosVendaPendentes)}
+                </span>
+              </div>
+            </li>
+          )}
+          {(pode('relatorios') || pode('pdv')) && (
+            <li
+              className={`cp-kpi cp-kpi--sale${pode('relatorios') || pode('pdv') ? ' cp-kpi--clickable' : ''}`}
+              title="Faturamento registrado no PDV hoje"
+              onClick={() => onNavigate(pode('relatorios') ? 'relatorios' : 'pdv')}
+              onKeyDown={(e) =>
+                e.key === 'Enter' && onNavigate(pode('relatorios') ? 'relatorios' : 'pdv')
+              }
+              role="button"
+              tabIndex={0}
+            >
+              <span className="cp-kpi__icon" aria-hidden>
+                <IconTrend />
+              </span>
+              <div className="cp-kpi__body">
+                <span className="cp-kpi__label">Vendas hoje</span>
+                <span className="cp-kpi__value">
+                  {semLoja
                     ? '—'
-                    : formatBRL(vendasHoje.total)}
+                    : vendasHoje === null
+                      ? '—'
+                      : formatBRL(vendasHoje.total)}
+                </span>
+              </div>
+            </li>
+          )}
+          {pode('estoque') && (
+            <li
+              className="cp-kpi cp-kpi--stock cp-kpi--clickable"
+              title="Itens abaixo do estoque mínimo"
+              onClick={() => onNavigate('estoque')}
+              onKeyDown={(e) => e.key === 'Enter' && onNavigate('estoque')}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="cp-kpi__icon" aria-hidden>
+                <IconStock />
               </span>
-            </div>
-          </li>
-          <li
-            className="cp-kpi cp-kpi--stock cp-kpi--clickable"
-            title="Itens abaixo do estoque mínimo"
-            onClick={() => onNavigate('estoque')}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('estoque')}
-            role="button"
-            tabIndex={0}
-          >
-            <span className="cp-kpi__icon" aria-hidden>
-              <IconStock />
-            </span>
-            <div className="cp-kpi__body">
-              <span className="cp-kpi__label">Crítico</span>
-              <span className="cp-kpi__value">
-                {semLoja ? '—' : estoqueCritico === null ? '—' : String(estoqueCritico)}
+              <div className="cp-kpi__body">
+                <span className="cp-kpi__label">Crítico</span>
+                <span className="cp-kpi__value">
+                  {semLoja ? '—' : estoqueCritico === null ? '—' : String(estoqueCritico)}
+                </span>
+              </div>
+            </li>
+          )}
+          {pode('financeiro') && (
+            <li
+              className="cp-kpi cp-kpi--finance cp-kpi--clickable"
+              title="Contas a pagar pendentes ou vencidas"
+              onClick={() => onNavigate('financeiro')}
+              onKeyDown={(e) => e.key === 'Enter' && onNavigate('financeiro')}
+              role="button"
+              tabIndex={0}
+            >
+              <span className="cp-kpi__icon" aria-hidden>
+                <IconWallet />
               </span>
-            </div>
-          </li>
-          <li
-            className="cp-kpi cp-kpi--finance cp-kpi--clickable"
-            title="Contas a pagar pendentes ou vencidas"
-            onClick={() => onNavigate('financeiro')}
-            onKeyDown={(e) => e.key === 'Enter' && onNavigate('financeiro')}
-            role="button"
-            tabIndex={0}
-          >
-            <span className="cp-kpi__icon" aria-hidden>
-              <IconWallet />
-            </span>
-            <div className="cp-kpi__body">
-              <span className="cp-kpi__label">A pagar</span>
-              <span className="cp-kpi__value">
-                {semLoja
-                  ? '—'
-                  : resumoPagar === null
+              <div className="cp-kpi__body">
+                <span className="cp-kpi__label">A pagar</span>
+                <span className="cp-kpi__value">
+                  {semLoja
                     ? '—'
-                    : resumoPagar.vencidas > 0
-                      ? `${resumoPagar.vencidas} venc.`
-                      : String(resumoPagar.pendentes)}
-              </span>
-            </div>
-          </li>
+                    : resumoPagar === null
+                      ? '—'
+                      : resumoPagar.vencidas > 0
+                        ? `${resumoPagar.vencidas} venc.`
+                        : String(resumoPagar.pendentes)}
+                </span>
+              </div>
+            </li>
+          )}
         </ul>
       </section>
 
@@ -414,7 +441,9 @@ export function DashboardHome({
           activeStoreId={activeStoreId}
           active={activeNav === 'inicio'}
           onBadgeChange={onAgendaBadgeChange}
-          onNavigateFinanceiro={() => onNavigate('financeiro')}
+          onNavigateFinanceiro={
+            pode('financeiro') ? () => onNavigate('financeiro') : undefined
+          }
         />
       </section>
     </div>
