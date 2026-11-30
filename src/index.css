@@ -10228,8 +10228,12 @@ button {
 }
 
 /* ── Mais (empresa / configurações) ───────────────── */
-.mais-page {
-  max-width: min(1100px, 100%);
+.cp-page.mais-page {
+  max-width: none;
+  width: 100%;
+  margin: 0;
+  padding-inline: clamp(12px, 2vw, 28px);
+  box-sizing: border-box;
   gap: 20px;
 }
 
@@ -10239,9 +10243,9 @@ button {
   grid-template-columns: 1fr;
 }
 
-@media (min-width: 900px) {
+@media (min-width: 1100px) {
   .mais-grid {
-    grid-template-columns: 1fr min(320px, 34%);
+    grid-template-columns: minmax(0, 1fr) min(300px, 26%);
     align-items: start;
   }
 }
@@ -10357,13 +10361,24 @@ button {
 .equipe-row,
 .equipe-invite-row {
   display: grid;
-  grid-template-columns: auto 1fr auto auto;
-  gap: 12px;
+  gap: 12px 16px;
   align-items: center;
   padding: 12px 14px;
   border-radius: 12px;
   background: color-mix(in srgb, var(--cp-surface, #fff) 92%, var(--cp-border, #e5e7eb));
   border: 1px solid color-mix(in srgb, var(--cp-border, #e5e7eb) 80%, transparent);
+}
+
+.equipe-row {
+  grid-template-columns: auto minmax(0, 1fr) minmax(9.5rem, 11.5rem) max-content;
+}
+
+.equipe-row:not(:has(.equipe-row__actions)) {
+  grid-template-columns: auto minmax(0, 1fr) minmax(9.5rem, 11.5rem);
+}
+
+.equipe-invite-row {
+  grid-template-columns: minmax(0, 1fr) max-content;
 }
 
 .equipe-row--inactive {
@@ -10425,13 +10440,152 @@ button {
   font-weight: 600;
 }
 
+.equipe-row__role {
+  min-width: 0;
+}
+
 .equipe-role-select {
-  min-width: 140px;
+  width: 100%;
+  min-width: 0;
+  max-width: 11.5rem;
   padding-block: 8px;
 }
 
 .equipe-row__action {
   white-space: nowrap;
+  flex: 0 0 auto;
+}
+
+/* cp-btn--ghost é 40px (ícone); aqui precisa caber o texto */
+.equipe-row__actions .cp-btn--ghost,
+.equipe-invite-row__actions .cp-btn--ghost {
+  width: auto;
+  min-width: 0;
+  height: auto;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--cp-border);
+}
+
+.equipe-row__actions {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 8px;
+  justify-self: end;
+  flex-shrink: 0;
+}
+
+.equipe-modal--perms {
+  max-width: 520px;
+}
+
+.equipe-perm-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-height: min(52vh, 420px);
+  overflow: auto;
+}
+
+.equipe-perm-group {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--cp-border, #e5e7eb) 70%, transparent);
+}
+
+.equipe-perm-group:last-child {
+  border-bottom: 0;
+}
+
+.equipe-perm-group__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.equipe-perm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 8px;
+}
+
+.equipe-perm-row--nested {
+  padding-left: 22px;
+  background: color-mix(in srgb, var(--cp-text-muted) 4%, transparent);
+}
+
+.equipe-perm-row--nested .equipe-perm-row__label {
+  font-weight: 600;
+  font-size: 0.92rem;
+}
+
+.equipe-switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.equipe-perm-row__label {
+  font-weight: 650;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.equipe-perm-row__hint {
+  margin-top: 2px;
+  font-size: 0.82rem;
+  color: var(--cp-text-muted);
+}
+
+.equipe-switch {
+  flex-shrink: 0;
+  width: 44px;
+  height: 26px;
+  border: 0;
+  border-radius: 999px;
+  padding: 2px;
+  background: color-mix(in srgb, var(--cp-text-muted) 28%, transparent);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.equipe-switch--on {
+  background: var(--cp-tone-teal);
+}
+
+.equipe-switch__knob {
+  display: block;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 18%);
+  transition: transform 0.15s ease;
+}
+
+.equipe-switch--on .equipe-switch__knob {
+  transform: translateX(18px);
+}
+
+.equipe-perm-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.equipe-perm-actions__right {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-left: auto;
 }
 
 .equipe-invites {
@@ -10495,19 +10649,33 @@ button {
   color: var(--cp-text-muted);
 }
 
+@media (max-width: 900px) {
+  .equipe-row,
+  .equipe-row:not(:has(.equipe-row__actions)) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .equipe-row__role {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .equipe-row__actions {
+    grid-column: 1 / -1;
+    justify-self: stretch;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .equipe-role-select {
+    max-width: 14rem;
+  }
+}
+
 @media (max-width: 720px) {
   .equipe-panel__head {
     flex-direction: column;
     align-items: stretch;
-  }
-
-  .equipe-row {
-    grid-template-columns: auto 1fr;
-  }
-
-  .equipe-row__role,
-  .equipe-row__action {
-    grid-column: 2;
   }
 
   .equipe-invite-row {

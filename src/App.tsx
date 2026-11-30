@@ -30,7 +30,7 @@ import {
   canCreateStore,
   firstAllowedNav,
 } from './lib/permissions'
-import { aceitarConvite } from './services/equipe.service'
+import { aceitarConvite, obterMeusModulos } from './services/equipe.service'
 
 function hasSessionChanged(previous: Session | null, next: Session | null): boolean {
   if (!previous && !next) return false
@@ -75,6 +75,7 @@ export default function App() {
     companyName: string
     companyPlan: string
     role: string
+    modules: string[]
   } | null>(null)
   const [stores, setStores] = useState<StoreRow[]>([])
   const [activeStoreId, setActiveStoreId] = useState('')
@@ -134,9 +135,13 @@ export default function App() {
     setTenantLoading(true)
     setTenantError(null)
 
-    async function loadTenant(): Promise<
-      { companyId: string; role: string; companyName: string; companyPlan: string } | null
-    > {
+    async function loadTenant(): Promise<{
+      companyId: string
+      role: string
+      companyName: string
+      companyPlan: string
+      modules: string[]
+    } | null> {
       // TODO: substituir por seleção explícita de empresa no onboarding.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any)
@@ -149,11 +154,18 @@ export default function App() {
 
       if (error) throw new Error(error.message ?? 'Erro ao carregar vínculo da empresa.')
       if (data) {
+        let modules: string[] = []
+        try {
+          modules = await obterMeusModulos(data.company_id)
+        } catch {
+          modules = []
+        }
         return {
           companyId: data.company_id,
           role: data.role,
           companyName: data.companies?.name ?? 'Empresa',
           companyPlan: data.companies?.plan ?? 'starter',
+          modules,
         }
       }
 
@@ -185,11 +197,18 @@ export default function App() {
 
       if (profileError) throw new Error(profileError.message ?? 'Erro ao carregar perfil da empresa.')
       if (profile?.company_id) {
+        let modules: string[] = []
+        try {
+          modules = await obterMeusModulos(profile.company_id)
+        } catch {
+          modules = []
+        }
         return {
           companyId: profile.company_id,
           role: profile.role ?? 'owner',
           companyName: profile.companies?.name ?? 'Empresa',
           companyPlan: profile.companies?.plan ?? 'starter',
+          modules,
         }
       }
 
@@ -273,11 +292,11 @@ export default function App() {
   }, [tenant?.companyId, carregarLojas])
 
   useEffect(() => {
-    if (!tenant?.role) return
-    if (!canAccessNav(tenant.role, activeNav)) {
-      setActiveNav(firstAllowedNav(tenant.role))
+    if (!tenant) return
+    if (!canAccessNav(tenant.role, activeNav, tenant.modules)) {
+      setActiveNav(firstAllowedNav(tenant.role, tenant.modules))
     }
-  }, [tenant?.role, activeNav])
+  }, [tenant, activeNav])
 
   useEffect(() => {
     if (!sessionUserId || !inviteToken || !tenant) return
@@ -469,14 +488,15 @@ export default function App() {
     )
   }
 
-  const navPermitidos = allowedNavKeys(tenant.role)
+  const navPermitidos = allowedNavKeys(tenant.role, tenant.modules)
+  const mods = tenant.modules
 
   return (
     <AppShell
       activeNav={activeNav}
       onNavigate={setActiveNav}
       allowedNavKeys={navPermitidos}
-      canCreateStore={canCreateStore(tenant.role)}
+      canCreateStore={canCreateStore(tenant.role, mods)}
       navBadges={{
         ...(orcAprovacoesPendentes > 0 ? { orcamentos: orcAprovacoesPendentes } : {}),
         ...(contasPagarVencemHoje > 0 ? { financeiro: contasPagarVencemHoje } : {}),
@@ -508,18 +528,19 @@ export default function App() {
         onClose={() => setModalNovaLojaOpen(false)}
         onSubmit={handleCriarLoja}
       />
-      {activeNav === 'inicio' && canAccessNav(tenant.role, 'inicio') && (
+      {activeNav === 'inicio' && canAccessNav(tenant.role, 'inicio', mods) && (
         <DashboardHome
           activeNav={activeNav}
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           role={tenant.role}
+          modules={mods}
           onNavigate={setActiveNav}
           lembretesPosVendaPendentes={lembretesPosVendaPendentes}
           onAgendaBadgeChange={() => void recarregarAgendaHoje()}
         />
       )}
-      {activeNav === 'clientes' && canAccessNav(tenant.role, 'clientes') && (
+      {activeNav === 'clientes' && canAccessNav(tenant.role, 'clientes', mods) && (
         <ClientesPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
@@ -527,14 +548,14 @@ export default function App() {
           onBadgeChange={() => void recarregarLembretesPosVenda()}
         />
       )}
-      {activeNav === 'fornecedores' && canAccessNav(tenant.role, 'fornecedores') && (
+      {activeNav === 'fornecedores' && canAccessNav(tenant.role, 'fornecedores', mods) && (
         <FornecedoresPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'oficina' && canAccessNav(tenant.role, 'oficina') && (
+      {activeNav === 'oficina' && canAccessNav(tenant.role, 'oficina', mods) && (
         <OficinaPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -542,7 +563,7 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'pdv' && canAccessNav(tenant.role, 'pdv') && (
+      {activeNav === 'pdv' && canAccessNav(tenant.role, 'pdv', mods) && (
         <PdvPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -550,7 +571,7 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'orcamentos' && canAccessNav(tenant.role, 'orcamentos') && (
+      {activeNav === 'orcamentos' && canAccessNav(tenant.role, 'orcamentos', mods) && (
         <OrcamentosPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -560,25 +581,28 @@ export default function App() {
           onAprovacoesPendentesChange={() => void recarregarAprovacoesPendentes()}
         />
       )}
-      {activeNav === 'financeiro' && canAccessNav(tenant.role, 'financeiro') && (
+      {activeNav === 'financeiro' && canAccessNav(tenant.role, 'financeiro', mods) && (
         <FinanceiroPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
+          role={tenant.role}
+          modules={mods}
           onContasPagarChange={() => void recarregarContasPagarVencendoHoje()}
           onNavigateFornecedores={() => setActiveNav('fornecedores')}
           onNavigateRelatorios={() => setActiveNav('relatorios')}
         />
       )}
-      {activeNav === 'lancamentos' && canAccessNav(tenant.role, 'lancamentos') && (
+      {activeNav === 'lancamentos' && canAccessNav(tenant.role, 'lancamentos', mods) && (
         <LancamentosPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
           activeStoreId={activeStoreId}
           role={tenant.role}
+          modules={mods}
         />
       )}
-      {activeNav === 'estoque' && canAccessNav(tenant.role, 'estoque') && (
+      {activeNav === 'estoque' && canAccessNav(tenant.role, 'estoque', mods) && (
         <EstoquePage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
@@ -586,14 +610,14 @@ export default function App() {
           storeName={stores.find((s) => s.id === activeStoreId)?.name}
         />
       )}
-      {activeNav === 'pedidos' && canAccessNav(tenant.role, 'pedidos') && (
+      {activeNav === 'pedidos' && canAccessNav(tenant.role, 'pedidos', mods) && (
         <PedidosPecasPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
           onBadgeChange={() => void recarregarPedidosAguardandoAviso()}
         />
       )}
-      {activeNav === 'relatorios' && canAccessNav(tenant.role, 'relatorios') && (
+      {activeNav === 'relatorios' && canAccessNav(tenant.role, 'relatorios', mods) && (
         <RelatoriosPage
           companyId={tenant.companyId}
           activeStoreId={activeStoreId}
@@ -601,12 +625,13 @@ export default function App() {
           onNavigateFinanceiro={() => setActiveNav('financeiro')}
         />
       )}
-      {activeNav === 'mais' && canAccessNav(tenant.role, 'mais') && (
+      {activeNav === 'mais' && canAccessNav(tenant.role, 'mais', mods) && (
         <MaisPage
           companyId={tenant.companyId}
           companyName={tenant.companyName}
           plan={tenant.companyPlan}
           role={tenant.role}
+          modules={mods}
           currentUserId={session.user.id}
           onNavigateFornecedores={() => setActiveNav('fornecedores')}
           onCompanyUpdated={(name) =>

@@ -1,5 +1,5 @@
 import { supabase } from '../lib/supabaseClient'
-import type { AppRole } from '../lib/permissions'
+import type { AppRole, ModuleOverrides } from '../lib/permissions'
 
 export type EquipeMembro = {
   membership_id: string
@@ -9,6 +9,17 @@ export type EquipeMembro = {
   full_name: string | null
   email: string
   created_at: string
+  has_overrides?: boolean
+}
+
+export type MembroPermissoes = {
+  membership_id: string
+  user_id: string
+  role: string
+  is_active: boolean
+  module_overrides: ModuleOverrides
+  full_name: string | null
+  email: string
 }
 
 export type EquipeConvite = {
@@ -126,4 +137,39 @@ export async function aceitarConvite(token: string): Promise<string> {
 export function linkConvite(token: string): string {
   if (typeof window === 'undefined') return `/?convite=${encodeURIComponent(token)}`
   return `${window.location.origin}/?convite=${encodeURIComponent(token)}`
+}
+
+export async function obterMeusModulos(companyId: string): Promise<string[]> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('get_my_effective_modules', {
+    p_company_id: companyId,
+  })
+  if (error) throw rpcError(error, 'Erro ao carregar permissões.')
+  return (data ?? []) as string[]
+}
+
+export async function obterPermissoesMembro(membershipId: string): Promise<MembroPermissoes> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc('get_member_permissions', {
+    p_membership_id: membershipId,
+  })
+  if (error) throw rpcError(error, 'Erro ao carregar permissões do membro.')
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row) throw new Error('Membro não encontrado.')
+  return {
+    ...row,
+    module_overrides: (row.module_overrides ?? {}) as ModuleOverrides,
+  } as MembroPermissoes
+}
+
+export async function salvarOverridesMembro(
+  membershipId: string,
+  overrides: ModuleOverrides,
+): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any).rpc('set_member_module_overrides', {
+    p_membership_id: membershipId,
+    p_overrides: overrides,
+  })
+  if (error) throw rpcError(error, 'Erro ao salvar permissões.')
 }

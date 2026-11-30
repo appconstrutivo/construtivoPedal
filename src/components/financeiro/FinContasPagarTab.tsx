@@ -116,17 +116,37 @@ export function FinContasPagarTab({
     setLoading(true)
     setErro(null)
     try {
-      const [items, res, contasFin, forns] = await Promise.all([
+      const [itemsResult, resResult, contasResult, fornsResult] = await Promise.allSettled([
         listarContasPagar(companyId, storeId, filtro, periodoConsulta),
         obterResumoContasPagar(companyId, storeId),
         listarContasFinanceiras(companyId, storeId),
         listarFornecedores(companyId, storeId),
       ])
-      setLista(items)
-      setResumo(res)
+
+      if (itemsResult.status === 'rejected') {
+        throw itemsResult.reason instanceof Error
+          ? itemsResult.reason
+          : new Error('Erro ao carregar contas a pagar.')
+      }
+
+      setLista(itemsResult.value)
+      setResumo(resResult.status === 'fulfilled' ? resResult.value : null)
+
+      const contasFin = contasResult.status === 'fulfilled' ? contasResult.value : []
       setContas(contasFin.map((c) => ({ id: c.id, nome: c.nome })))
-      setFornecedores(forns.map((f) => ({ id: f.id, nome: f.nome })))
       if (!contaPagarId && contasFin[0]) setContaPagarId(contasFin[0].id)
+
+      const forns = fornsResult.status === 'fulfilled' ? fornsResult.value : []
+      setFornecedores(forns.map((f) => ({ id: f.id, nome: f.nome })))
+
+      if (contasResult.status === 'rejected') {
+        const msg =
+          contasResult.reason instanceof Error
+            ? contasResult.reason.message
+            : 'Não foi possível carregar contas financeiras para pagamento.'
+        setErro(msg)
+      }
+
       onListaChange?.()
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao carregar contas a pagar.')

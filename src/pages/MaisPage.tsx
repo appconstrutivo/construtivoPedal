@@ -13,6 +13,7 @@ type MaisPageProps = {
   companyName: string
   plan: string
   role: string
+  modules?: string[]
   currentUserId: string
   onCompanyUpdated?: (name: string) => void
   onNavigateFornecedores?: () => void
@@ -33,11 +34,12 @@ export function MaisPage({
   companyName,
   plan,
   role,
+  modules,
   currentUserId,
   onCompanyUpdated,
   onNavigateFornecedores,
 }: MaisPageProps) {
-  const podeEditarEmpresa = canEditEmpresa(role)
+  const podeEditarEmpresa = canEditEmpresa(role, modules)
   const [empresa, setEmpresa] = useState<EmpresaRow | null>(null)
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -115,7 +117,12 @@ export function MaisPage({
         <p className="cp-dash-head__tag">Empresa, equipe e preferências.</p>
       </header>
 
-      <EquipePanel companyId={companyId} currentUserId={currentUserId} currentRole={role} />
+      <EquipePanel
+        companyId={companyId}
+        currentUserId={currentUserId}
+        currentRole={role}
+        currentModules={modules}
+      />
 
       <div className="mais-grid">
         <section className="cp-panel mais-panel" aria-labelledby="mais-empresa-title">
@@ -264,7 +271,7 @@ export function MaisPage({
             </dl>
           </section>
 
-          {canAccessNav(role, 'fornecedores') && (
+          {canAccessNav(role, 'fornecedores', modules) && (
             <section className="cp-panel cp-panel--muted mais-panel" aria-labelledby="mais-cadastros-title">
               <h2 id="mais-cadastros-title" className="mais-panel__title">
                 Cadastros

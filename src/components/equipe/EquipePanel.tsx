@@ -6,6 +6,7 @@ import {
   labelPapel,
   type AppRole,
 } from '../../lib/permissions'
+import { MembroPermissoesModal } from './MembroPermissoesModal'
 import {
   atualizarPapelMembro,
   criarConvite,
@@ -22,6 +23,7 @@ type EquipePanelProps = {
   companyId: string
   currentUserId: string
   currentRole: string
+  currentModules?: string[]
 }
 
 function iniciais(nome: string | null, email: string) {
@@ -41,14 +43,20 @@ function labelStatusConvite(status: string) {
   return map[status] ?? status
 }
 
-export function EquipePanel({ companyId, currentUserId, currentRole }: EquipePanelProps) {
-  const podeGerir = canManageTeam(currentRole)
+export function EquipePanel({
+  companyId,
+  currentUserId,
+  currentRole,
+  currentModules,
+}: EquipePanelProps) {
+  const podeGerir = canManageTeam(currentRole, currentModules)
   const [membros, setMembros] = useState<EquipeMembro[]>([])
   const [convites, setConvites] = useState<EquipeConvite[]>([])
   const [loading, setLoading] = useState(true)
   const [erro, setErro] = useState<string | null>(null)
   const [sucesso, setSucesso] = useState<string | null>(null)
   const [modalAberto, setModalAberto] = useState(false)
+  const [membroPerms, setMembroPerms] = useState<EquipeMembro | null>(null)
 
   const [nomeConvite, setNomeConvite] = useState('')
   const [emailConvite, setEmailConvite] = useState('')
@@ -179,8 +187,8 @@ export function EquipePanel({ companyId, currentUserId, currentRole }: EquipePan
             Equipe
           </h2>
           <p className="cp-panel__hint">
-            Quem acessa o sistema nesta empresa. Cada pessoa entra com um papel — o menu e as
-            funções mudam conforme a permissão.
+            Cada pessoa tem um papel padrão. Em Permissões você ajusta só o necessário (ex.: gerente
+            sem financeiro).
           </p>
         </div>
         {podeGerir && (
@@ -220,6 +228,7 @@ export function EquipePanel({ companyId, currentUserId, currentRole }: EquipePan
                       {m.full_name?.trim() || m.email.split('@')[0]}
                       {isSelf && <span className="equipe-chip">Você</span>}
                       {!m.is_active && <span className="equipe-chip equipe-chip--warn">Inativo</span>}
+                      {m.has_overrides && <span className="equipe-chip">Personalizado</span>}
                     </div>
                     <div className="equipe-row__email">{m.email}</div>
                   </div>
@@ -243,14 +252,23 @@ export function EquipePanel({ companyId, currentUserId, currentRole }: EquipePan
                     )}
                   </div>
                   {podeGerir && m.role !== 'owner' && !isSelf && (
-                    <button
-                      type="button"
-                      className="cp-btn cp-btn--ghost equipe-row__action"
-                      disabled={acaoId === m.membership_id}
-                      onClick={() => void handleToggleAtivo(m)}
-                    >
-                      {m.is_active ? 'Desativar' : 'Reativar'}
-                    </button>
+                    <div className="equipe-row__actions">
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn--ghost equipe-row__action"
+                        onClick={() => setMembroPerms(m)}
+                      >
+                        Permissões
+                      </button>
+                      <button
+                        type="button"
+                        className="cp-btn cp-btn--ghost equipe-row__action"
+                        disabled={acaoId === m.membership_id}
+                        onClick={() => void handleToggleAtivo(m)}
+                      >
+                        {m.is_active ? 'Desativar' : 'Reativar'}
+                      </button>
+                    </div>
                   )}
                 </li>
               )
@@ -301,6 +319,17 @@ export function EquipePanel({ companyId, currentUserId, currentRole }: EquipePan
             </p>
           )}
         </>
+      )}
+
+      {membroPerms && (
+        <MembroPermissoesModal
+          membro={membroPerms}
+          onClose={() => setMembroPerms(null)}
+          onSaved={() => {
+            setSucesso('Permissões atualizadas.')
+            void carregar()
+          }}
+        />
       )}
 
       {modalAberto && (

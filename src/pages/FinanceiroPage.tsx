@@ -3,6 +3,11 @@ import { FinCaixasTab } from '../components/financeiro/FinCaixasTab'
 import { FinContasPagarTab } from '../components/financeiro/FinContasPagarTab'
 import { FinContasReceberTab } from '../components/financeiro/FinContasReceberTab'
 import { labelCategoriaSaida } from '../lib/financeiro-categorias'
+import {
+  allowedFinanceiroAbas,
+  canAccessModule,
+  type FinanceiroAbaKey,
+} from '../lib/permissions'
 import { obterResumoVendasHoje } from '../services/pdv.service'
 import {
   labelOrigemMovimentacao,
@@ -25,13 +30,15 @@ type FinanceiroPageProps = {
   companyId: string
   activeStoreId: string
   storeName?: string
+  role?: string
+  modules?: string[]
   /** Atualiza badge do menu quando contas a pagar mudam (pagar, criar, cancelar). */
   onContasPagarChange?: () => void
   onNavigateFornecedores?: () => void
   onNavigateRelatorios?: () => void
 }
 
-type AbaFinanceiro = 'caixa' | 'receber' | 'pagar' | 'contas' | 'extrato'
+type AbaFinanceiro = FinanceiroAbaKey
 
 const PERIODOS: { key: PeriodoRelatorio | 'custom'; label: string }[] = [
   { key: 'hoje', label: 'Hoje' },
@@ -116,6 +123,10 @@ function AbaCaixa({
   onIrContas,
   onIrExtrato,
   onNavigateRelatorios,
+  showReceber = true,
+  showPagar = true,
+  showContas = true,
+  showExtrato = true,
 }: {
   vendasHoje: { quantidade: number; total: number } | null
   saldoContas: number | null
@@ -127,6 +138,10 @@ function AbaCaixa({
   onIrContas: () => void
   onIrExtrato: () => void
   onNavigateRelatorios?: () => void
+  showReceber?: boolean
+  showPagar?: boolean
+  showContas?: boolean
+  showExtrato?: boolean
 }) {
   const entradasHoje = vendasHoje?.total ?? 0
   const saidasHoje = fluxoHoje?.totalSaidas ?? 0
@@ -158,56 +173,68 @@ function AbaCaixa({
               : undefined
           }
         />
-        <KpiCard
-          tom="amber"
-          label="A pagar (pendente)"
-          value={resumoPagar ? formatBRL(resumoPagar.totalPendente) : '—'}
-          hint={
-            resumoPagar
-              ? `${resumoPagar.pendentes} conta(s)${resumoPagar.vencidas > 0 ? ` · ${resumoPagar.vencidas} vencida(s)` : ''}`
-              : undefined
-          }
-        />
-        <KpiCard
-          tom="blue"
-          label="A receber (pendente)"
-          value={resumoReceber ? formatBRL(resumoReceber.totalPendente) : '—'}
-          hint={
-            resumoReceber
-              ? `${resumoReceber.pendentes} título(s) em aberto`
-              : undefined
-          }
-        />
+        {showPagar && (
+          <KpiCard
+            tom="amber"
+            label="A pagar (pendente)"
+            value={resumoPagar ? formatBRL(resumoPagar.totalPendente) : '—'}
+            hint={
+              resumoPagar
+                ? `${resumoPagar.pendentes} conta(s)${resumoPagar.vencidas > 0 ? ` · ${resumoPagar.vencidas} vencida(s)` : ''}`
+                : undefined
+            }
+          />
+        )}
+        {showReceber && (
+          <KpiCard
+            tom="blue"
+            label="A receber (pendente)"
+            value={resumoReceber ? formatBRL(resumoReceber.totalPendente) : '—'}
+            hint={
+              resumoReceber
+                ? `${resumoReceber.pendentes} título(s) em aberto`
+                : undefined
+            }
+          />
+        )}
       </div>
 
       <div className="rl-split">
         <section className="rl-card">
           <h2 className="rl-sec__title">Pendências</h2>
           <ul className="rl-metrics">
-            <li>
-              <span>Contas a pagar</span>
-              <strong>
-                {resumoPagar
-                  ? `${resumoPagar.pendentes}${resumoPagar.vencidas > 0 ? ` (${resumoPagar.vencidas} vencida(s))` : ''}`
-                  : '—'}
-              </strong>
-            </li>
-            <li>
-              <span>Títulos a receber</span>
-              <strong>{resumoReceber ? resumoReceber.pendentes : '—'}</strong>
-            </li>
+            {showPagar && (
+              <li>
+                <span>Contas a pagar</span>
+                <strong>
+                  {resumoPagar
+                    ? `${resumoPagar.pendentes}${resumoPagar.vencidas > 0 ? ` (${resumoPagar.vencidas} vencida(s))` : ''}`
+                    : '—'}
+                </strong>
+              </li>
+            )}
+            {showReceber && (
+              <li>
+                <span>Títulos a receber</span>
+                <strong>{resumoReceber ? resumoReceber.pendentes : '—'}</strong>
+              </li>
+            )}
             <li>
               <span>Saldo do dia</span>
               <strong>{formatBRL(entradasHoje - saidasHoje)}</strong>
             </li>
           </ul>
           <div className="fin-fluxo-actions fin-caixa-actions">
-            <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrPagar}>
-              Ir para A pagar
-            </button>
-            <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrReceber}>
-              Ir para A receber
-            </button>
+            {showPagar && (
+              <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrPagar}>
+                Ir para A pagar
+              </button>
+            )}
+            {showReceber && (
+              <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrReceber}>
+                Ir para A receber
+              </button>
+            )}
           </div>
         </section>
 
@@ -218,12 +245,16 @@ function AbaCaixa({
             em Contas.
           </p>
           <div className="fin-fluxo-actions fin-caixa-actions">
-            <button type="button" className="cp-btn cp-btn--primary" onClick={onIrContas}>
-              Lançar saída
-            </button>
-            <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrExtrato}>
-              Ver extrato
-            </button>
+            {showContas && (
+              <button type="button" className="cp-btn cp-btn--primary" onClick={onIrContas}>
+                Lançar saída
+              </button>
+            )}
+            {showExtrato && (
+              <button type="button" className="cp-btn cp-btn--ghost" onClick={onIrExtrato}>
+                Ver extrato
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -354,14 +385,34 @@ export function FinanceiroPage({
   companyId,
   activeStoreId,
   storeName,
+  role,
+  modules,
   onContasPagarChange,
   onNavigateFornecedores,
   onNavigateRelatorios,
 }: FinanceiroPageProps) {
-  const [aba, setAba] = useState<AbaFinanceiro>('caixa')
+  const abasPermitidas = useMemo(
+    () => allowedFinanceiroAbas(role, modules),
+    [role, modules],
+  )
+  const [aba, setAba] = useState<AbaFinanceiro>(() => abasPermitidas[0] ?? 'pagar')
   const [periodo, setPeriodo] = useState<PeriodoRelatorio | 'custom'>('mes')
   const [dataInicio, setDataInicio] = useState(hojeIsoLocal)
   const [dataFim, setDataFim] = useState(hojeIsoLocal)
+
+  useEffect(() => {
+    if (abasPermitidas.length === 0) return
+    if (!abasPermitidas.includes(aba)) {
+      setAba(abasPermitidas[0]!)
+    }
+  }, [abasPermitidas, aba])
+
+  const podeCaixa = canAccessModule(role, 'financeiro.caixa', modules)
+  const podeReceber = canAccessModule(role, 'financeiro.receber', modules)
+  const podePagar = canAccessModule(role, 'financeiro.pagar', modules)
+  const podeContas = canAccessModule(role, 'financeiro.contas', modules)
+  const podeExtrato = canAccessModule(role, 'financeiro.extrato', modules)
+  const podeRelatorios = canAccessModule(role, 'relatorios', modules)
   const [dadosExtrato, setDadosExtrato] = useState<
     (RelatorioConsolidado & { intervalo: { label: string } }) | null
   >(null)
@@ -409,18 +460,28 @@ export function FinanceiroPage({
   const carregarCaixa = useCallback(async () => {
     const hojeInterval = intervaloPeriodo('hoje')
     const [hoje, resumo, resumoRec, fluxo, contas] = await Promise.all([
-      obterResumoVendasHoje(companyId, activeStoreId),
-      obterResumoContasPagar(companyId, activeStoreId),
-      obterResumoContasReceber(companyId, activeStoreId),
-      obterResumoFluxoCaixa(companyId, activeStoreId, hojeInterval.desde, hojeInterval.ate),
-      listarContasFinanceiras(companyId, activeStoreId),
+      obterResumoVendasHoje(companyId, activeStoreId).catch(() => null),
+      podePagar
+        ? obterResumoContasPagar(companyId, activeStoreId).catch(() => null)
+        : Promise.resolve(null),
+      podeReceber
+        ? obterResumoContasReceber(companyId, activeStoreId).catch(() => null)
+        : Promise.resolve(null),
+      podeExtrato || podeCaixa
+        ? obterResumoFluxoCaixa(companyId, activeStoreId, hojeInterval.desde, hojeInterval.ate).catch(
+            () => null,
+          )
+        : Promise.resolve(null),
+      podeContas || podeCaixa
+        ? listarContasFinanceiras(companyId, activeStoreId).catch(() => [])
+        : Promise.resolve([]),
     ])
     setVendasHoje(hoje)
     setResumoPagar(resumo)
     setResumoReceber(resumoRec)
     setFluxoHoje(fluxo)
-    setSaldoContas(contas.reduce((acc, c) => acc + c.saldo_atual, 0))
-  }, [companyId, activeStoreId])
+    setSaldoContas((contas ?? []).reduce((acc, c) => acc + c.saldo_atual, 0))
+  }, [companyId, activeStoreId, podePagar, podeReceber, podeExtrato, podeCaixa, podeContas])
 
   const carregarExtrato = useCallback(async () => {
     if (!intervalo) return
@@ -580,7 +641,7 @@ export function FinanceiroPage({
           </div>
         ) : null}
         <nav className="rl-tabs" aria-label="Área financeira">
-          {ABAS.map((t) => (
+          {ABAS.filter((t) => abasPermitidas.includes(t.key)).map((t) => (
             <button
               key={t.key}
               type="button"
@@ -600,7 +661,14 @@ export function FinanceiroPage({
         </div>
       ) : null}
 
-      {semLoja ? (
+      {abasPermitidas.length === 0 ? (
+        <section className="cp-panel cp-panel--muted">
+          <p className="cp-panel__hint">
+            Seu acesso ao Financeiro não inclui nenhuma aba. Peça ao administrador para liberar
+            A pagar, Caixa ou outra área.
+          </p>
+        </section>
+      ) : semLoja ? (
         <section className="cp-panel cp-panel--muted">
           <p className="cp-panel__hint">
             O financeiro respeita a loja selecionada no cabeçalho. Troque a loja para ver outra
@@ -642,15 +710,19 @@ export function FinanceiroPage({
         <div className={loading ? 'rl-content rl-content--loading' : 'rl-content'}>
           <AbaCaixa
             vendasHoje={vendasHoje}
-            saldoContas={saldoContas}
+            saldoContas={podeContas || podeCaixa ? saldoContas : null}
             fluxoHoje={fluxoHoje}
-            resumoPagar={resumoPagar}
-            resumoReceber={resumoReceber}
-            onIrReceber={() => setAba('receber')}
-            onIrPagar={() => setAba('pagar')}
-            onIrContas={() => setAba('contas')}
-            onIrExtrato={() => setAba('extrato')}
-            onNavigateRelatorios={onNavigateRelatorios}
+            resumoPagar={podePagar ? resumoPagar : null}
+            resumoReceber={podeReceber ? resumoReceber : null}
+            onIrReceber={podeReceber ? () => setAba('receber') : () => undefined}
+            onIrPagar={podePagar ? () => setAba('pagar') : () => undefined}
+            onIrContas={podeContas ? () => setAba('contas') : () => undefined}
+            onIrExtrato={podeExtrato ? () => setAba('extrato') : () => undefined}
+            onNavigateRelatorios={podeRelatorios ? onNavigateRelatorios : undefined}
+            showReceber={podeReceber}
+            showPagar={podePagar}
+            showContas={podeContas}
+            showExtrato={podeExtrato}
           />
         </div>
       ) : aba === 'extrato' && dadosExtrato ? (
@@ -659,9 +731,9 @@ export function FinanceiroPage({
             dados={dadosExtrato}
             fluxo={fluxoExtrato}
             intervaloLabel={dadosExtrato.intervalo.label}
-            onIrCaixas={() => setAba('contas')}
-            onIrPagar={() => setAba('pagar')}
-            onNavigateRelatorios={onNavigateRelatorios}
+            onIrCaixas={podeContas ? () => setAba('contas') : () => undefined}
+            onIrPagar={podePagar ? () => setAba('pagar') : () => undefined}
+            onNavigateRelatorios={podeRelatorios ? onNavigateRelatorios : undefined}
           />
         </div>
       ) : null}

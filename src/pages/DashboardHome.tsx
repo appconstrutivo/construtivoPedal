@@ -12,6 +12,7 @@ type DashboardHomeProps = {
   companyId: string
   activeStoreId: string
   role?: string
+  modules?: string[]
   onNavigate: (nav: NavKey) => void
   lembretesPosVendaPendentes?: number
   onAgendaBadgeChange?: () => void
@@ -141,11 +142,12 @@ export function DashboardHome({
   companyId,
   activeStoreId,
   role,
+  modules,
   onNavigate,
   lembretesPosVendaPendentes = 0,
   onAgendaBadgeChange,
 }: DashboardHomeProps) {
-  const pode = (nav: NavKey) => canAccessNav(role, nav)
+  const pode = (nav: NavKey) => canAccessNav(role, nav, modules)
   const [osAbertasCount, setOsAbertasCount] = useState<number | null>(null)
   const [ultimasOs, setUltimasOs] = useState<Array<{ id: string; numero: number; clienteNome: string }>>([])
   const [estoqueCritico, setEstoqueCritico] = useState<number | null>(null)

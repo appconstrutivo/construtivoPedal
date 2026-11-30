@@ -20,6 +20,7 @@ type LancamentosPageProps = {
   companyName: string
   activeStoreId: string
   role?: string
+  modules?: string[]
 }
 
 type FiltroStatus = 'todas' | VendaStatus
@@ -49,8 +50,14 @@ function toDatetimeLocalValue(iso: string) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
-export function LancamentosPage({ companyId, companyName, activeStoreId, role }: LancamentosPageProps) {
-  const podeCancelar = canCancelVenda(role)
+export function LancamentosPage({
+  companyId,
+  companyName,
+  activeStoreId,
+  role,
+  modules,
+}: LancamentosPageProps) {
+  const podeCancelar = canCancelVenda(role, modules)
   const semLoja = !activeStoreId
 
   const [vendas, setVendas] = useState<VendaLancamentoLista[]>([])

@@ -277,7 +277,12 @@ export async function listarContasFinanceiras(
 ): Promise<ContaFinanceira[]> {
   if (!storeId) return []
 
-  await garantirContaCaixa(companyId, storeId)
+  // Garante caixa padrão quando permitido; se falhar, segue com as contas existentes.
+  try {
+    await garantirContaCaixa(companyId, storeId)
+  } catch {
+    /* listagem abaixo ainda pode funcionar */
+  }
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase as any)
